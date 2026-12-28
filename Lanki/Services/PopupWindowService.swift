@@ -78,6 +78,17 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
         closeEveryPopup()
     }
 
+    /// Resizes the card keeping its top edge. The failed-lookup card reports
+    /// its content height; every other state uses the fixed card height.
+    func setCardHeight(_ height: CGFloat) {
+        guard let panel = window else { return }
+        let target = ceil(height)
+        let old = panel.frame
+        guard abs(old.height - target) > 0.5 else { return }
+        panel.setFrame(NSRect(x: old.minX, y: old.maxY - target, width: old.width, height: target), display: true)
+        clampOnScreen(panel)
+    }
+
     func setPinned(_ pinned: Bool) {
         isPinned = pinned
         guard let panel = window else { return }

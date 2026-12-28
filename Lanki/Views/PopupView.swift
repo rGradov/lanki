@@ -2,6 +2,14 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Reports the card's natural height so a compact (failed) card can size to it.
+private struct CardHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 /// Spacing and sizing for the floating lookup card, in points.
 private enum PopupMetrics {
     // Header
@@ -75,16 +83,28 @@ struct PopupView: View {
                 loadingFooter
             case .failed:
                 failedContent
-                Spacer(minLength: 0)
             case .loaded:
                 loadedContent
                 Spacer(minLength: 0)
                 footer
             }
         }
-        .frame(width: PopupTheme.width, height: PopupTheme.height, alignment: .top)
+        .frame(width: PopupTheme.width, height: isFailed ? nil : PopupTheme.height, alignment: .top)
         .popupGlassCard()
         .focusEffectDisabled()
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: CardHeightKey.self, value: proxy.size.height)
+            }
+        }
+        .onPreferenceChange(CardHeightKey.self) { height in
+            // Only the failed card is sized to its content; it is measured here.
+            guard isFailed, height > 0 else { return }
+            PopupWindowService.shared.setCardHeight(height)
+        }
+        .onReceive(viewModel.$loadState) { _ in
+            if !isFailed { PopupWindowService.shared.setCardHeight(PopupTheme.height) }
+        }
         .task { await viewModel.load() }
         .onExitCommand {
             if editing != nil {
@@ -102,6 +122,11 @@ struct PopupView: View {
         .onDisappear {
             PopupWindowService.shared.setTranslationEditing(false)
         }
+    }
+
+    private var isFailed: Bool {
+        if case .failed = viewModel.loadState { return true }
+        return false
     }
 
     // MARK: - Header
