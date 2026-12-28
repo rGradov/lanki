@@ -68,23 +68,17 @@ struct PopupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            ScrollView(.vertical) {
-                switch viewModel.loadState {
-                case .loading:
-                    loadingContent
-                case .failed:
-                    failedContent
-                case .loaded:
-                    loadedContent
-                }
-            }
-            .scrollBounceBehavior(.basedOnSize)
             switch viewModel.loadState {
             case .loading:
+                loadingContent
+                Spacer(minLength: 0)
                 loadingFooter
             case .failed:
-                EmptyView()
+                failedContent
+                Spacer(minLength: 0)
             case .loaded:
+                loadedContent
+                Spacer(minLength: 0)
                 footer
             }
         }
@@ -312,10 +306,12 @@ struct PopupView: View {
                 synonymsBlock
             }
 
-            if viewModel.imagesEnabled { imageSection }
+            // The photo block is hidden while a field is being edited so the
+            // editor fits inside the fixed-height card without scrolling.
+            if viewModel.imagesEnabled && editing == nil { imageSection }
             if case .failed(let message) = viewModel.saveState { saveError(message) }
         }
-        .padding(.bottom, viewModel.imagesEnabled ? 0 : PopupMetrics.sectionToDivider)
+        .padding(.bottom, viewModel.imagesEnabled && editing == nil ? 0 : PopupMetrics.sectionToDivider)
     }
 
     private func saveError(_ message: String) -> some View {

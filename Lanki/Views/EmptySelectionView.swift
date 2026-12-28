@@ -60,7 +60,11 @@ struct EmptySelectionView: View {
                     .padding(.top, 8)
             }
         }
-        .frame(width: PopupTheme.width, height: PopupTheme.height, alignment: .topLeading)
+        .padding(.bottom, 18)
+        // Unlike the card states, the "No selection" hint is a compact
+        // exception: it sizes to its content instead of the fixed card height.
+        .frame(width: PopupTheme.width, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
         .popupGlassCard()
         .focusEffectDisabled()
     }

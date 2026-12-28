@@ -60,8 +60,8 @@ extension Color {
 /// Dark values follow the reference design; light values are an adaptation.
 enum PopupTheme {
     static let width: CGFloat = 380
-    /// Fixed popup height: the window does not resize between states; taller
-    /// content scrolls inside.
+    /// Fixed card height: the window keeps this size across states and never
+    /// scrolls. Only the compact "No selection" hint is smaller.
     static let height: CGFloat = 626
     static let cornerRadius: CGFloat = 14
     static let contentInset: CGFloat = 18

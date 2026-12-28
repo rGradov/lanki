@@ -107,9 +107,12 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
         panel.applyAppearance(appearance)
 
         hosting.layoutSubtreeIfNeeded()
-        // The popup keeps one fixed size across all states; taller content
-        // scrolls inside the card instead of resizing the window.
-        let size = NSSize(width: PopupTheme.width, height: PopupTheme.height)
+        // Card states keep one fixed size (380x626) with no scrolling. The
+        // only exception is the compact "No selection" hint, which reports a
+        // smaller fitting height and stays small.
+        let fitting = hosting.fittingSize
+        let height = fitting.height > 0 ? min(ceil(fitting.height), PopupTheme.height) : PopupTheme.height
+        let size = NSSize(width: PopupTheme.width, height: height)
 
         if let point {
             panel.setContentSize(size)
