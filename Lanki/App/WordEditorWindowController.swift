@@ -32,7 +32,9 @@ final class WordEditorWindowController: NSObject, NSWindowDelegate {
         window.setContentSize(NSSize(width: 540, height: 680))
         window.minSize = NSSize(width: 480, height: 560)
         window.center()
-        window.isReleasedWhenClosed = true
+        // Under ARC the controller owns the window; letting AppKit also release
+        // it on close over-releases the NSWindow and corrupts the heap.
+        window.isReleasedWhenClosed = false
         window.delegate = self
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.level = .normal
