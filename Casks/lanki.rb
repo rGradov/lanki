@@ -1,8 +1,8 @@
 cask "lanki" do
-  version "2.1.2"
+  version "2.1.3"
   # Regenerate on every release: `shasum -a 256 Lankiv<version>.dmg`.
   # The `update-cask.yml` workflow overwrites this automatically on release.
-  sha256 "5912941a2e719fea7dbf3835161e599312d4a181699c2e751dff0fc276e8a71d"
+  sha256 "7ea48b13a66a2a620fd3031ef158eb7097b200335dd631d6afe637d05af7db21"
 
   url "https://github.com/rGradov/lanki/releases/download/v#{version}/Lankiv#{version}.dmg"
   name "Lanki"
