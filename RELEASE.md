@@ -123,6 +123,11 @@ export NOTARY_PROFILE="lanki-notary"
    - Tag: `v2.0.0` (must match `MARKETING_VERSION` with a leading `v`).
    - Attach `Lankiv2.0.0.dmg` and a `Lankiv2.0.0.dmg.sha256` containing
      `shasum -a 256` of the DMG.
+   - Create the release as a **draft**, upload the DMG and `.sha256` first, then
+     click **Publish release**. The `released` event starts `update-cask.yml`
+     immediately and it downloads the DMG from the release, so the assets must
+     already be there — otherwise re-run the failed `Update Homebrew cask`
+     workflow once the upload is finished.
    - On `released`, `update-cask.yml` updates the Homebrew cask automatically.
 
 Installed copies will offer the update within a day, and `brew upgrade --cask
