@@ -51,6 +51,10 @@ final class PopupViewModel: ObservableObject {
     @Published var imageDropError: String?
     /// True when the current card was served from the on-disk lookup cache.
     @Published var servedFromCache = false
+    /// nil while unknown; false when AnkiConnect is unreachable.
+    @Published var ankiAvailable: Bool?
+    /// True while launching Anki and waiting for AnkiConnect to come up.
+    @Published var isOpeningAnki = false
 
     private let services: ServiceContainer
     private let settings: SettingsStore
@@ -61,6 +65,7 @@ final class PopupViewModel: ObservableObject {
     private var committedWord: String
     private var committedTranslation = ""
     private var committedDefinition = ""
+    private var committedExample = ""
     private var committedSynonyms = ""
     private var didEditSynonyms = false
     private var persistChain: Task<Void, Never>?
@@ -155,6 +160,7 @@ final class PopupViewModel: ObservableObject {
         definition = cleanedDefinition
         committedDefinition = cleanedDefinition
         example = cached.example ?? ""
+        committedExample = example
         synonyms = cached.synonyms ?? ""
         committedSynonyms = synonyms
         translation = cleanedTranslation
@@ -185,6 +191,7 @@ final class PopupViewModel: ObservableObject {
         definition = DictionaryCopy.cleanedDefinition(def.definition)
         committedDefinition = definition
         example = def.examples.first ?? ""
+        committedExample = example
         if !didEditSynonyms {
             synonyms = def.synonyms.joined(separator: ", ")
             committedSynonyms = synonyms
@@ -234,6 +241,10 @@ final class PopupViewModel: ObservableObject {
         commitFieldEdit(\.definition, committed: \.committedDefinition)
     }
 
+    func commitExampleEdit() {
+        commitFieldEdit(\.example, committed: \.committedExample)
+    }
+
     func commitSynonymsEdit() {
         // Manual text (including an empty value) wins over a pending lookup.
         didEditSynonyms = true
@@ -253,12 +264,55 @@ final class PopupViewModel: ObservableObject {
     }
 
     func loadDecks() async {
-        guard let names = try? await services.anki.deckNames(), !names.isEmpty else { return }
-        var combined = names
-        if !combined.contains(deck) {
-            combined.insert(deck, at: 0)
+        do {
+            let names = try await services.anki.deckNames()
+            ankiAvailable = true
+            guard !names.isEmpty else { return }
+            var combined = names
+            if !combined.contains(deck) {
+                combined.insert(deck, at: 0)
+            }
+            decks = combined
+        } catch {
+            ankiAvailable = false
         }
-        decks = combined
+    }
+
+    /// Opens a file chooser for the card image and imports the picked file.
+    func chooseImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        PopupWindowService.shared.beginModalInteraction()
+        NSApp.activate(ignoringOtherApps: true)
+        let response = panel.runModal()
+        PopupWindowService.shared.endModalInteraction()
+        if response == .OK, let url = panel.url {
+            importImage(from: url)
+        }
+    }
+
+    /// "Open Anki & add": launches the Anki app, waits for AnkiConnect to
+    /// answer, then adds the card.
+    func openAnkiAndAdd() async {
+        guard !isOpeningAnki, saveState != .saving else { return }
+        isOpeningAnki = true
+        defer { isOpeningAnki = false }
+        AnkiAppLauncher.open()
+        var reachable = false
+        for _ in 0..<40 {
+            if await services.anki.ping() { reachable = true; break }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        ankiAvailable = reachable
+        guard reachable else {
+            saveState = .failed("Anki still isn't reachable. Is the AnkiConnect add-on installed?")
+            return
+        }
+        await loadDecks()
+        await addToAnki()
     }
 
     /// Accepts a browser image drag: raw image bytes, a local file, or an http(s) URL.

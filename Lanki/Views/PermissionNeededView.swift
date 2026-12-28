@@ -41,7 +41,7 @@ struct PermissionNeededView: View {
             .buttonStyle(PrimaryButtonStyle())
         }
         .padding(18)
-        .frame(width: 360)
+        .frame(width: PopupTheme.width, height: PopupTheme.height, alignment: .top)
         .popupGlassCard()
         .focusEffectDisabled()
     }

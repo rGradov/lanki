@@ -50,7 +50,7 @@ final class HotkeyManager {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let text, !text.isEmpty {
-            showLookup(for: text, at: point)
+            showLookup(for: Self.limitedSelection(text), at: point)
             return
         }
 
@@ -63,6 +63,13 @@ final class HotkeyManager {
         }
 
         showEmptySelection(at: point)
+    }
+
+    /// Long selections are translated and saved by their first five words only.
+    static func limitedSelection(_ text: String, wordLimit: Int = 5) -> String {
+        let words = text.split(whereSeparator: { $0.isWhitespace })
+        guard words.count > wordLimit else { return text }
+        return words.prefix(wordLimit).joined(separator: " ")
     }
 
     private func showLookup(for text: String, at point: NSPoint) {
@@ -80,7 +87,10 @@ final class HotkeyManager {
 
     private func showEmptySelection(at point: NSPoint) {
         PopupWindowService.shared.show(at: point, appearance: settings.appearance) {
-            EmptySelectionView(clipboardFallbackEnabled: settings.useClipboardFallback) {
+            EmptySelectionView(
+                clipboardFallbackEnabled: settings.useClipboardFallback,
+                hotkey: settings.hotkey.displayString
+            ) {
                 PopupWindowService.shared.dismiss()
             }
         }

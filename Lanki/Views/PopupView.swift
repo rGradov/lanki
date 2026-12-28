@@ -2,6 +2,41 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Spacing and sizing for the floating lookup card, in points.
+private enum PopupMetrics {
+    // Header
+    static let headerTop: CGFloat = 7.5
+    static let headerHeight: CGFloat = 28
+    static let iconHitSize: CGFloat = 28
+    static let headerTrailing: CGFloat = 9
+
+    // Loaded content
+    static let wordTop: CGFloat = 5.5
+    static let wordToPhonetics: CGFloat = 3
+    static let phoneticsToTranslation: CGFloat = 4.5
+    static let translationToDivider: CGFloat = 17.4
+    static let dividerToSectionTitle: CGFloat = 11.35
+    static let sectionTitleToBody: CGFloat = 5.5
+    static let sectionToDivider: CGFloat = 17.6
+    static let synonymsToImage: CGFloat = 25.6
+    static let imageToFooter: CGFloat = 14
+    static let footerHeight: CGFloat = 54
+    static let footerLeading: CGFloat = 18
+    static let footerTrailing: CGFloat = 14
+
+    // Editing
+    static let translationToDefinitionEditor: CGFloat = 20.4
+    static let definitionEditorToDivider: CGFloat = 8
+    static let exampleToSynonymsEditor: CGFloat = 21.5
+    static let synonymsEditorToImage: CGFloat = 16
+
+    // Image
+    static let imageHeight: CGFloat = 136
+    static let imageRadius: CGFloat = 10
+    static let ctaHeight: CGFloat = 30
+    static let ctaRadius: CGFloat = 7.5
+}
+
 /// The floating card shown near the cursor. Renders the looked-up word with
 /// pronunciation, translation, definition, example and an "Add to Anki" action.
 struct PopupView: View {
@@ -12,8 +47,11 @@ struct PopupView: View {
     @State private var isPinned: Bool
     @State private var editing: EditableField?
     @State private var draft = ""
+    @State private var isHoveringTranslation = false
+    @State private var synonymChips: [String] = []
+    @State private var synonymInput = ""
 
-    private enum EditableField: Hashable { case word, translation, definition, synonyms }
+    private enum EditableField: Hashable { case word, translation, definition, example, synonyms }
 
     init(
         viewModel: PopupViewModel,
@@ -28,32 +66,35 @@ struct PopupView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Capsule()
-                .fill(Theme.secondaryText.opacity(isPinned ? 0.2 : 0.5))
-                .frame(width: 36, height: 5)
-                .frame(width: 72, height: 16)
-                .overlay(WindowDragHandle(enabled: !isPinned))
-                .frame(maxWidth: .infinity)
-                .help(isPinned ? "Unpin to move" : "Drag to move")
+        VStack(alignment: .leading, spacing: 0) {
             header
+            ScrollView(.vertical) {
+                switch viewModel.loadState {
+                case .loading:
+                    loadingContent
+                case .failed:
+                    failedContent
+                case .loaded:
+                    loadedContent
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
             switch viewModel.loadState {
             case .loading:
-                loadingContent
-            case .failed(let message):
-                failedContent(message)
+                loadingFooter
+            case .failed:
+                EmptyView()
             case .loaded:
-                loadedContent
+                footer
             }
         }
-        .padding(18)
-        .frame(width: 360)
+        .frame(width: PopupTheme.width, height: PopupTheme.height, alignment: .top)
         .popupGlassCard()
         .focusEffectDisabled()
         .task { await viewModel.load() }
         .onExitCommand {
             if editing != nil {
-                editing = nil
+                cancelEditing()
             } else if !isPinned {
                 onClose()
             }
@@ -62,7 +103,7 @@ struct PopupView: View {
             PopupWindowService.shared.setTranslationEditing(new != nil)
         }
         .onReceive(NotificationCenter.default.publisher(for: .lankiEndTranslationEdit)) { _ in
-            if editing != nil { editing = nil }
+            if editing != nil { cancelEditing() }
         }
         .onDisappear {
             PopupWindowService.shared.setTranslationEditing(false)
@@ -72,139 +113,273 @@ struct PopupView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Theme.accent.gradient)
-                    .frame(width: 26, height: 26)
-                Image(systemName: "character.book.closed.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
+        HStack(spacing: 0) {
+            // Title and the empty stretch of the header are the drag surface.
+            HStack(spacing: 0) {
+                Text("Lanki")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(PopupTheme.secondaryText)
+                Spacer(minLength: 0)
             }
-            Text("Lanki")
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.primaryText)
-            Spacer()
-            HStack(spacing: 2) {
-                Button {
-                    isPinned.toggle()
-                    onPinChange(isPinned)
-                } label: {
-                    Image(systemName: isPinned ? "pin.circle.fill" : "pin.circle")
-                        .font(.system(size: 18))
-                        .symbolRenderingMode(isPinned ? .monochrome : .hierarchical)
-                        .foregroundStyle(isPinned ? Theme.accent : .secondary)
-                }
-                .buttonStyle(.plain)
-                .help(isPinned ? "Unpin" : "Pin")
+            .frame(maxWidth: .infinity)
+            .overlay(WindowDragHandle(enabled: !isPinned))
+            .help(isPinned ? "Unpin to move" : "Drag to move")
 
-                Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Close")
+            Button {
+                isPinned.toggle()
+                onPinChange(isPinned)
+            } label: {
+                Image(systemName: isPinned ? "pin.fill" : "pin")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isPinned ? PopupTheme.accent : PopupTheme.secondaryText)
+                    .frame(width: PopupMetrics.iconHitSize, height: PopupMetrics.iconHitSize)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(isPinned ? "Unpin" : "Pin")
+
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(PopupTheme.secondaryText)
+                    .frame(width: PopupMetrics.iconHitSize, height: PopupMetrics.iconHitSize)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Close")
         }
-
+        .padding(.leading, PopupTheme.contentInset)
+        .padding(.trailing, PopupMetrics.headerTrailing)
+        .frame(height: PopupMetrics.headerHeight)
+        .padding(.top, PopupMetrics.headerTop)
     }
 
-    // MARK: - States
+    // MARK: - Loading (skeleton)
 
     private var loadingContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(viewModel.word)
-                .font(.system(size: 26, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.primaryText)
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Looking up…")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .padding(.vertical, 8)
+                .font(.system(size: 36, weight: .bold))
+                .foregroundStyle(PopupTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, PopupTheme.contentInset)
+                .padding(.top, PopupMetrics.wordTop)
+
+            skeletonBar(110, height: 14)
+                .padding(.horizontal, PopupTheme.contentInset)
+                .padding(.top, 9.5)
+            skeletonBar(170, height: 30)
+                .padding(.horizontal, PopupTheme.contentInset)
+                .padding(.top, 14)
+
+            sectionDivider.padding(.top, 16)
+            loadingSection("Definition", widths: [nil, 223.5])
+            sectionDivider.padding(.top, 6.5)
+            loadingSection("Example", widths: [316.5, 172])
+            sectionDivider.padding(.top, 6.5)
+            loadingSection("Synonyms", widths: [292.5, 137.5])
+
+            RoundedRectangle(cornerRadius: PopupMetrics.imageRadius, style: .continuous)
+                .fill(PopupTheme.skeletonPhoto)
+                .frame(height: PopupMetrics.imageHeight)
+                .padding(.horizontal, PopupTheme.contentInset)
+                .padding(.top, 14.5)
+                .padding(.bottom, 38)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func failedContent(_ message: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(viewModel.word)
-                .font(.system(size: 26, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.primaryText)
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Text("Failed")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
+    private func loadingSection(_ title: String, widths: [CGFloat?]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle(title)
+                .padding(.top, PopupMetrics.dividerToSectionTitle)
+            skeletonBar(widths[0], height: 12).padding(.top, 9.7)
+            skeletonBar(widths[1], height: 12).padding(.top, 8)
+        }
+        .padding(.horizontal, PopupTheme.contentInset)
+    }
+
+    private func skeletonBar(_ width: CGFloat?, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(PopupTheme.skeleton)
+            .frame(maxWidth: width ?? .infinity)
+            .frame(height: height)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var loadingFooter: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(PopupTheme.footerDivider)
+                .frame(height: PopupTheme.dividerHeight)
+                .frame(maxWidth: .infinity)
+            HStack(spacing: 0) {
+                deckMenu
+                Spacer(minLength: 8)
+                HStack(spacing: 8) {
+                    LoadingSpinner()
+                    Text("Looking up...")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: PopupMetrics.ctaHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: PopupMetrics.ctaRadius, style: .continuous)
+                        .fill(PopupTheme.mutedButton)
+                )
             }
-            Text(message)
+            .padding(.leading, PopupMetrics.footerLeading)
+            .padding(.trailing, PopupMetrics.footerTrailing)
+            .frame(height: PopupMetrics.footerHeight)
+        }
+        .background { Rectangle().fill(PopupTheme.footer) }
+    }
+
+    // MARK: - Failure
+
+    private var failedContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(viewModel.word)
+                .font(.system(size: 36, weight: .bold))
+                .foregroundStyle(PopupTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Couldn’t load this word")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(PopupTheme.errorTitle)
+                .padding(.top, 15)
+            Text("Check your internet connection or API key.")
                 .font(.system(size: 13))
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Add it by hand from the menu: Create New Word.")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(PopupTheme.hintText)
+                .padding(.top, 2.5)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Button {
+                    Task { await viewModel.load() }
+                } label: {
+                    Text("Try again")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(FooterButtonStyle(muted: false))
+            }
+            .padding(.top, 20)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
+        .padding(.horizontal, PopupTheme.contentInset)
+        .padding(.top, PopupMetrics.wordTop)
+        .padding(.bottom, 17.5)
     }
+
+    // MARK: - Loaded
 
     private var loadedContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            wordBlock
-            translationBlock
-            deckTypeRow
-            definitionBlock
-            if !viewModel.example.isEmpty { exampleBlock }
-            synonymsBlock
-            if viewModel.imagesEnabled { imageSection }
-            addButton
-            if case .failed(let message) = viewModel.saveState {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 0) {
+            if editing == .word { wordEditorBlock } else { wordBlock }
+            if editing == .translation { translationEditorBlock } else { translationBlock }
+
+            if editing == .definition {
+                definitionEditorBlock
+                    .padding(.top, PopupMetrics.translationToDefinitionEditor)
+                sectionDivider.padding(.top, PopupMetrics.definitionEditorToDivider)
+            } else {
+                sectionDivider.padding(.top, PopupMetrics.translationToDivider)
+                definitionBlock
             }
+
+            if editing == .example {
+                exampleEditorBlock
+                    .padding(.top, PopupMetrics.translationToDefinitionEditor)
+                sectionDivider.padding(.top, PopupMetrics.definitionEditorToDivider)
+            } else if editing == .definition {
+                if !viewModel.example.isEmpty {
+                    exampleBlock
+                    sectionDivider.padding(.top, PopupMetrics.sectionToDivider)
+                }
+            } else if !viewModel.example.isEmpty {
+                sectionDivider.padding(.top, PopupMetrics.sectionToDivider)
+                exampleBlock
+                if editing != .synonyms {
+                    sectionDivider.padding(.top, PopupMetrics.sectionToDivider)
+                }
+            } else if editing != .synonyms {
+                sectionDivider.padding(.top, PopupMetrics.sectionToDivider)
+            }
+
+            if editing == .synonyms {
+                synonymsEditorBlock
+                    .padding(.top, PopupMetrics.exampleToSynonymsEditor)
+            } else {
+                synonymsBlock
+            }
+
+            if viewModel.imagesEnabled { imageSection }
+            if case .failed(let message) = viewModel.saveState { saveError(message) }
         }
+        .padding(.bottom, viewModel.imagesEnabled ? 0 : PopupMetrics.sectionToDivider)
+    }
+
+    private func saveError(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, PopupTheme.contentInset)
+            .padding(.bottom, 10)
     }
 
     // MARK: - Content blocks
 
     private var wordBlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            editableField(.word, title: "Word", value: viewModel.word, font: .systemFont(ofSize: 26, weight: .bold))
-            HStack(spacing: 8) {
-                if let pron = viewModel.pronunciation, !pron.isEmpty {
-                    Text(pron)
-                        .font(.system(size: 14, design: .rounded))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                if let pos = viewModel.partOfSpeech, !pos.isEmpty {
-                    Text(pos)
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .glassChip(radius: 8)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                PronunciationButton(
-                    url: viewModel.audioURL,
-                    word: viewModel.word,
-                    language: viewModel.sourceLanguage.code
-                )
+        VStack(alignment: .leading, spacing: PopupMetrics.wordToPhonetics) {
+            editableText(
+                .word,
+                value: viewModel.word,
+                placeholder: "Add word",
+                font: .systemFont(ofSize: 36, weight: .bold),
+                color: PopupTheme.primaryText
+            )
+            phoneticsRow
+        }
+        .padding(.horizontal, PopupTheme.contentInset)
+        .padding(.top, PopupMetrics.wordTop)
+    }
+
+    private var phoneticsRow: some View {
+        let parts = [viewModel.pronunciation, viewModel.partOfSpeech?.lowercased()]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+        return HStack(spacing: 10) {
+            if !parts.isEmpty {
+                Text(parts.joined(separator: " · "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(PopupTheme.secondaryText)
             }
+            PronunciationButton(
+                url: viewModel.audioURL,
+                word: viewModel.word,
+                language: viewModel.sourceLanguage.code
+            )
+            Spacer(minLength: 0)
         }
     }
 
     private var translationBlock: some View {
         VStack(alignment: .leading, spacing: 4) {
-            editableField(.translation, title: "Translation", value: viewModel.translation,
-                          font: .systemFont(ofSize: 19, weight: .semibold))
+            ZStack(alignment: .trailing) {
+                editableText(
+                    .translation,
+                    value: viewModel.translation,
+                    placeholder: "Add translation",
+                    font: .systemFont(ofSize: 30, weight: .bold),
+                    color: PopupTheme.accent
+                )
+                // Refresh stays out of the way until the translation is hovered.
+                refreshTranslationButton
+                    .opacity(isHoveringTranslation ? 1 : 0)
+                    .allowsHitTesting(isHoveringTranslation)
+            }
+            .onHover { isHoveringTranslation = $0 }
             if let refreshError = viewModel.refreshError {
                 Text(refreshError)
                     .font(.system(size: 11))
@@ -212,6 +387,8 @@ struct PopupView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(.horizontal, PopupTheme.contentInset)
+        .padding(.top, PopupMetrics.phoneticsToTranslation)
     }
 
     private var refreshTranslationButton: some View {
@@ -226,7 +403,7 @@ struct PopupView: View {
                 } else {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.secondaryText)
+                        .foregroundStyle(PopupTheme.secondaryText)
                 }
             }
             .frame(width: 22, height: 22)
@@ -238,89 +415,356 @@ struct PopupView: View {
     }
 
     private var definitionBlock: some View {
-        editableField(.definition, title: "Definition", value: viewModel.definition,
-                      font: .systemFont(ofSize: 13), multiline: true)
+        VStack(alignment: .leading, spacing: PopupMetrics.sectionTitleToBody) {
+            sectionTitle("Definition")
+            editableText(
+                .definition,
+                value: viewModel.definition,
+                placeholder: "Add definition",
+                font: .systemFont(ofSize: 13),
+                color: PopupTheme.primaryText,
+                lineSpacing: 2.7
+            )
+        }
+        .padding(.horizontal, PopupTheme.contentInset)
+        .padding(.top, PopupMetrics.dividerToSectionTitle)
     }
 
-    private func editableField(_ field: EditableField, title: String, value: String,
-                               font: NSFont, multiline: Bool = false) -> some View {
-        let isEditing = editing == field
-        let displayed = isEditing ? draft : value
-        let placeholder = "Add \(title.lowercased())"
+    /// Italic SF Pro used for the Example text and its editor.
+    private static let exampleFont: NSFont = {
+        NSFontManager.shared.convert(NSFont.systemFont(ofSize: 13), toHaveTrait: .italicFontMask)
+    }()
 
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                if field == .translation {
-                    Text(viewModel.targetLanguage.flag)
-                        .font(.system(size: 12))
-                }
-                Text(title.uppercased())
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(0.4)
-                    .foregroundStyle(Theme.secondaryText)
-                Spacer(minLength: 0)
-                if field == .translation { refreshTranslationButton }
+    private var exampleBlock: some View {
+        VStack(alignment: .leading, spacing: PopupMetrics.sectionTitleToBody) {
+            sectionTitle("Example")
+            editableText(
+                .example,
+                value: viewModel.example,
+                placeholder: "Add example",
+                font: Self.exampleFont,
+                color: PopupTheme.exampleText,
+                lineSpacing: 2.7
+            )
+        }
+        .padding(.horizontal, PopupTheme.contentInset)
+        .padding(.top, PopupMetrics.dividerToSectionTitle)
+    }
+
+    private var synonymsBlock: some View {
+        VStack(alignment: .leading, spacing: PopupMetrics.sectionTitleToBody) {
+            sectionTitle("Synonyms")
+            editableText(
+                .synonyms,
+                value: viewModel.synonyms,
+                placeholder: "Add synonyms",
+                font: .systemFont(ofSize: 13),
+                color: PopupTheme.primaryText,
+                lineSpacing: 2.7
+            )
+        }
+        .padding(.horizontal, PopupTheme.contentInset)
+        .padding(.top, PopupMetrics.dividerToSectionTitle)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(PopupTheme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var sectionDivider: some View {
+        Rectangle()
+            .fill(PopupTheme.divider)
+            .frame(height: PopupTheme.dividerHeight)
+            .padding(.horizontal, PopupTheme.contentInset)
+    }
+
+    // MARK: - Inline editing: display text
+
+    private func editableText(
+        _ field: EditableField,
+        value: String,
+        placeholder: String,
+        font: NSFont,
+        color: Color,
+        lineSpacing: CGFloat = 0
+    ) -> some View {
+        let displayed = value.isEmpty ? placeholder : value
+        let title = title(for: field)
+
+        return Text(displayed)
+            .font(Font(font))
+            .lineSpacing(lineSpacing)
+            .foregroundStyle(value.isEmpty ? PopupTheme.secondaryText : color)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { if canEdit(field) { beginEditing(field, value: value) } }
+            .help(field == .synonyms ? "Click to edit synonyms, separated by commas" : "Click to edit \(title.lowercased())")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Edit \(title.lowercased())")
+            .accessibilityValue(value)
+            .accessibilityAction {
+                if canEdit(field) { beginEditing(field, value: value) }
             }
-            .frame(height: 22)
+    }
 
-            // The label determines the height in both modes. The AppKit editor
-            // overlays it with identical font, insets and wrapping, so entering
-            // edit mode neither indents the text nor shifts the content below.
-            Text(displayed.isEmpty ? placeholder : displayed)
-                .font(Font(font))
-                .foregroundStyle(displayed.isEmpty ? Theme.secondaryText : Theme.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 6)
-                .opacity(isEditing ? 0 : 1)
-                .accessibilityHidden(isEditing)
-                .contentShape(Rectangle())
-                .onTapGesture { if canEdit(field) { beginEditing(field, value: value) } }
-                .help(field == .synonyms ? "Click to edit synonyms, separated by commas" : "Click to edit \(title.lowercased())")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Edit \(title.lowercased())")
-                .accessibilityValue(value)
-                .accessibilityAction {
-                    if canEdit(field) { beginEditing(field, value: value) }
-                }
-                .overlay {
-                    if isEditing {
-                        InlineCardField(text: $draft, font: font, color: NSColor(Theme.primaryText),
-                                        multiline: multiline, onCommit: { finishEditing() },
-                                        onCancel: { editing = nil })
-                            .id(field)
-                            .accessibilityLabel(title)
-                    }
-                }
-                .background {
-                    if isEditing {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Theme.field)
-                            .padding(.horizontal, -6)
-                    }
-                }
-                .overlay {
-                    if isEditing {
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(Theme.accent.opacity(0.7), lineWidth: 1)
-                            .padding(.horizontal, -6)
-                            .allowsHitTesting(false)
-                    }
-                }
+    private func title(for field: EditableField) -> String {
+        switch field {
+        case .word: return "Word"
+        case .translation: return "Translation"
+        case .definition: return "Definition"
+        case .example: return "Example"
+        case .synonyms: return "Synonyms"
         }
     }
 
     private func canEdit(_ field: EditableField) -> Bool {
         viewModel.saveState != .saving &&
-        !(field == .definition && viewModel.isLoadingDefinition) &&
+        !((field == .definition || field == .example) && viewModel.isLoadingDefinition) &&
         !(field == .word && (viewModel.isLoadingDefinition || viewModel.isRefreshingTranslation)) &&
         !(field == .translation && viewModel.isRefreshingTranslation)
     }
 
+    // MARK: - Inline editing: editors
+
+    private func editorTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(PopupTheme.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func editChrome<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(10)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(PopupTheme.editBackground)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(PopupTheme.editBorder, lineWidth: 2)
+            }
+            .padding(.horizontal, 8)
+    }
+
+    private func editorBottomRow(hint: String, cancelTitle: String, doneDisabled: Bool = false) -> some View {
+        HStack(spacing: 0) {
+            Text(hint)
+                .font(.system(size: 11))
+                .foregroundStyle(PopupTheme.secondaryText)
+            Spacer(minLength: 8)
+            Button(cancelTitle) { cancelEditing() }
+                .buttonStyle(EditorButtonStyle(kind: .secondary, width: cancelTitle == "Cancel esc" ? 90.5 : 69))
+            Button("Done") { commitEditing() }
+                .buttonStyle(EditorButtonStyle(kind: .primary, width: 57, disabled: doneDisabled))
+                .padding(.leading, 8)
+                .disabled(doneDisabled)
+        }
+    }
+
+    private var wordEditorBlock: some View {
+        editChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                editorTitle("Word")
+                EditorTextView(
+                    text: $draft,
+                    font: .systemFont(ofSize: 36, weight: .bold),
+                    color: NSColor(PopupTheme.primaryText),
+                    multiline: false,
+                    onCommit: { commitEditing() },
+                    onCancel: { cancelEditing() }
+                )
+                .frame(height: 43)
+                .padding(.top, 4)
+                editorBottomRow(hint: "↩ save", cancelTitle: "Cancel")
+            }
+        }
+        .padding(.top, PopupMetrics.wordTop)
+    }
+
+    private var translationEditorBlock: some View {
+        editChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                editorTitle("Translation")
+                EditorTextView(
+                    text: $draft,
+                    font: .systemFont(ofSize: 30, weight: .bold),
+                    color: NSColor(PopupTheme.accent),
+                    multiline: false,
+                    onCommit: { commitEditing() },
+                    onCancel: { cancelEditing() }
+                )
+                .frame(height: 36)
+                .padding(.top, 4)
+                editorBottomRow(hint: "↩ save", cancelTitle: "Cancel")
+            }
+        }
+        .padding(.top, PopupMetrics.phoneticsToTranslation)
+    }
+
+    private var definitionEditorBlock: some View {
+        editChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                editorTitle("Definition")
+                EditorTextView(
+                    text: $draft,
+                    font: .systemFont(ofSize: 13),
+                    color: NSColor(PopupTheme.primaryText),
+                    lineSpacing: 3.5,
+                    multiline: true,
+                    onCommit: { commitEditing() },
+                    onCancel: { cancelEditing() }
+                )
+                .frame(height: 67)
+                .padding(.top, 8)
+                editorBottomRow(hint: "↩ save · ⇧↩ new line", cancelTitle: "Cancel", doneDisabled: definitionOverLimit)
+            }
+        }
+    }
+
+    private var exampleEditorBlock: some View {
+        editChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                editorTitle("Example")
+                EditorTextView(
+                    text: $draft,
+                    font: Self.exampleFont,
+                    color: NSColor(PopupTheme.exampleText),
+                    lineSpacing: 3.5,
+                    multiline: true,
+                    onCommit: { commitEditing() },
+                    onCancel: { cancelEditing() }
+                )
+                .frame(height: 67)
+                .padding(.top, 8)
+                editorBottomRow(hint: "↩ save · ⇧↩ new line", cancelTitle: "Cancel")
+            }
+        }
+    }
+
+    private var synonymsEditorBlock: some View {
+        editChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                editorTitle("Synonyms")
+                FlowLayout(spacing: 6) {
+                    ForEach(Array(synonymChips.enumerated()), id: \.offset) { index, chip in
+                        SynonymChip(text: chip) { removeSynonym(at: index) }
+                    }
+                }
+                .padding(.top, 9)
+                ZStack(alignment: .leading) {
+                    if synonymInput.isEmpty {
+                        Text("Add synonym...")
+                            .font(.system(size: 13))
+                            .foregroundStyle(PopupTheme.editPlaceholder)
+                    }
+                    SynonymInputView(
+                        text: $synonymInput,
+                        font: .systemFont(ofSize: 13),
+                        color: NSColor(PopupTheme.primaryText),
+                        onSubmit: { addSynonymFromInput() },
+                        onDeleteLast: { removeLastSynonym() }
+                    )
+                    .frame(height: 16)
+                }
+                .padding(.top, 8.5)
+                editorBottomRow(hint: "↩ add · ⌫ remove last", cancelTitle: "Cancel esc", doneDisabled: synonymsOverLimit)
+                    .padding(.top, 12.5)
+            }
+        }
+    }
+
+    // MARK: - Editing limits
+
+    /// Definition may span at most three wrapped lines; the Done button is
+    /// disabled while the draft is longer. No counters are shown.
+    private var definitionOverLimit: Bool {
+        editing == .definition &&
+        Self.wrappedLineCount(draft, font: .systemFont(ofSize: 13), lineSpacing: 3.5, width: 344) > 3
+    }
+
+    /// At most five synonym chips may be saved.
+    private var synonymsOverLimit: Bool {
+        editing == .synonyms &&
+        synonymChips.count + Self.parseSynonyms(synonymInput).count > 5
+    }
+
+    private static func wrappedLineCount(_ text: String, font: NSFont, lineSpacing: CGFloat, width: CGFloat) -> Int {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = lineSpacing
+        let attributed = NSAttributedString(string: text, attributes: [
+            .font: font,
+            .paragraphStyle: paragraph
+        ])
+        let storage = NSTextStorage(attributedString: attributed)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(containerSize: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        let glyphRange = layout.glyphRange(for: container)
+        guard glyphRange.length > 0 else { return 1 }
+        var lines = 0
+        var index = glyphRange.location
+        while index < NSMaxRange(glyphRange) {
+            var lineRange = NSRange(location: 0, length: 0)
+            layout.lineFragmentRect(forGlyphAt: index, effectiveRange: &lineRange)
+            if lineRange.length == 0 { break }
+            index = NSMaxRange(lineRange)
+            lines += 1
+        }
+        if text.hasSuffix("\n") { lines += 1 }
+        return max(lines, 1)
+    }
+
+    // MARK: - Editing state helpers
+
     private func beginEditing(_ field: EditableField, value: String) {
         guard editing != field, finishEditing() else { return }
-        draft = value
+        if field == .synonyms {
+            synonymChips = Self.parseSynonyms(value)
+            synonymInput = ""
+        } else {
+            draft = value
+        }
         editing = field
+    }
+
+    private func commitEditing() {
+        guard editing != nil else { return }
+        _ = finishEditing()
+    }
+
+    private func cancelEditing() {
+        editing = nil
+        synonymInput = ""
+    }
+
+    private static func parseSynonyms(_ raw: String) -> [String] {
+        raw.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private func addSynonymFromInput() {
+        let parts = Self.parseSynonyms(synonymInput)
+        synonymChips.append(contentsOf: parts)
+        synonymInput = ""
+    }
+
+    private func removeSynonym(at index: Int) {
+        guard synonymChips.indices.contains(index) else { return }
+        synonymChips.remove(at: index)
+    }
+
+    private func removeLastSynonym() {
+        guard !synonymChips.isEmpty else { return }
+        synonymChips.removeLast()
     }
 
     @discardableResult
@@ -335,34 +779,25 @@ struct PopupView: View {
             viewModel.translation = draft
             viewModel.commitTranslationEdit()
         case .definition:
+            guard !definitionOverLimit else { return false }
             viewModel.definition = draft
             viewModel.commitDefinitionEdit()
+        case .example:
+            viewModel.example = draft
+            viewModel.commitExampleEdit()
         case .synonyms:
-            viewModel.synonyms = draft
+            var chips = synonymChips
+            chips.append(contentsOf: Self.parseSynonyms(synonymInput))
+            guard chips.count <= 5 else { return false }
+            synonymInput = ""
+            viewModel.synonyms = chips.joined(separator: ", ")
             viewModel.commitSynonymsEdit()
         }
         editing = nil
         return true
     }
 
-    private var exampleBlock: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Rectangle()
-                .fill(Theme.accent.opacity(0.5))
-                .frame(width: 3)
-                .clipShape(Capsule())
-            Text(viewModel.example)
-                .font(.system(size: 13))
-                .italic()
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var synonymsBlock: some View {
-        editableField(.synonyms, title: "Synonyms", value: viewModel.synonyms,
-                      font: .systemFont(ofSize: 13), multiline: true)
-    }
+    // MARK: - Image
 
     private var imageSection: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -372,28 +807,30 @@ struct PopupView: View {
                 } else if let url = viewModel.imageURL {
                     MorphingCardImage(url: url)
                 } else {
-                    dropPlaceholder
+                    dropZone
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 120)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(height: PopupMetrics.imageHeight)
+            .clipShape(RoundedRectangle(cornerRadius: PopupMetrics.imageRadius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(viewModel.isDropTargeted ? Theme.accent : Color.clear, lineWidth: 2)
+                RoundedRectangle(cornerRadius: PopupMetrics.imageRadius, style: .continuous)
+                    .strokeBorder(viewModel.isDropTargeted ? PopupTheme.accent : Color.clear, lineWidth: 2)
             }
             .overlay(alignment: .topTrailing) {
                 if viewModel.imageURL != nil {
                     Button(role: .destructive) { viewModel.clearImage() } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 12, weight: .medium))
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(.black.opacity(0.6), in: Circle())
-                            .overlay(Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                            .frame(width: 22, height: 22)
+                            .background(
+                                PopupTheme.imageCloseBackground,
+                                in: RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                            )
                     }
                     .buttonStyle(.plain)
-                    .padding(8)
+                    .padding(4)
                     .help("Remove image")
                     .accessibilityLabel("Remove image")
                     .disabled(viewModel.saveState == .saving)
@@ -413,31 +850,123 @@ struct PopupView: View {
                     .foregroundStyle(.orange)
             }
         }
+        .padding(.horizontal, PopupTheme.contentInset)
+        .padding(.top, editing == .synonyms ? PopupMetrics.synonymsEditorToImage : PopupMetrics.synonymsToImage)
+        .padding(.bottom, PopupMetrics.imageToFooter)
     }
 
-    private var dropPlaceholder: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(Theme.field)
-            .overlay {
-                VStack(spacing: 6) {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.system(size: 22))
-                        .foregroundStyle(Theme.secondaryText)
-                    Text("Drop an image")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondaryText)
+    private var dropZone: some View {
+        ZStack {
+            PopupTheme.dropzoneFill
+            VStack(spacing: 9) {
+                PictureIcon(color: PopupTheme.secondaryText)
+                Text("Drop an image or click to choose")
+                    .font(.system(size: 13))
+                    .foregroundStyle(PopupTheme.secondaryText)
+            }
+            .offset(y: 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { viewModel.chooseImage() }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Choose image")
+        .accessibilityAction { viewModel.chooseImage() }
+    }
+
+    // MARK: - Footer (deck picker + add action)
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(PopupTheme.footerDivider)
+                .frame(height: PopupTheme.dividerHeight)
+                .frame(maxWidth: .infinity)
+            if viewModel.ankiAvailable == false {
+                ankiClosedFooterRow
+            } else {
+                HStack(spacing: 0) {
+                    deckMenu
+                    Spacer(minLength: 8)
+                    addButton
+                }
+                .padding(.leading, PopupMetrics.footerLeading)
+                .padding(.trailing, PopupMetrics.footerTrailing)
+                .frame(height: PopupMetrics.footerHeight)
+            }
+        }
+        .background { Rectangle().fill(PopupTheme.footer) }
+    }
+
+    private var ankiClosedFooterRow: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(PopupTheme.ankiClosedDot)
+                    .frame(width: 8, height: 8)
+                Text("Anki is closed")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(PopupTheme.ankiClosedText)
+            }
+            Spacer(minLength: 8)
+            Button {
+                Task { await viewModel.openAnkiAndAdd() }
+            } label: {
+                if viewModel.isOpeningAnki {
+                    HStack(spacing: 8) {
+                        LoadingSpinner()
+                        Text("Opening Anki...")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                } else {
+                    Text("Open Anki & add")
+                        .font(.system(size: 13, weight: .semibold))
                 }
             }
+            .buttonStyle(FooterButtonStyle(muted: viewModel.isOpeningAnki))
+            .disabled(viewModel.isOpeningAnki || viewModel.saveState == .saving)
+        }
+        .padding(.leading, PopupMetrics.footerLeading)
+        .padding(.trailing, PopupMetrics.footerTrailing)
+        .frame(height: PopupMetrics.footerHeight)
     }
 
-    // MARK: - Anki controls
-
-    private var deckTypeRow: some View {
-        GlassDropdown(
-            title: "Deck",
-            selection: viewModel.deck,
-            options: deckOptions.map { ($0, $0) }
-        ) { viewModel.deck = $0 }
+    private var deckMenu: some View {
+        Menu {
+            ForEach(deckOptions, id: \.self) { option in
+                Button {
+                    viewModel.deck = option
+                } label: {
+                    if option == viewModel.deck {
+                        Label(option, systemImage: "checkmark")
+                    } else {
+                        Text(option)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 0) {
+                Text("Deck")
+                    .font(.system(size: 13))
+                    .foregroundStyle(PopupTheme.secondaryText)
+                Text(viewModel.deck)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(PopupTheme.primaryText)
+                    .lineLimit(1)
+                    .padding(.leading, 12)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10.5, weight: .regular))
+                    .foregroundStyle(PopupTheme.primaryText)
+                    .padding(.leading, 1.5)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Deck")
+        .accessibilityLabel("Deck")
+        .accessibilityValue(viewModel.deck)
     }
 
     private var deckOptions: [String] {
@@ -453,28 +982,29 @@ struct PopupView: View {
             guard finishEditing() else { return }
             Task { await viewModel.addToAnki() }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 7.5) {
                 switch viewModel.saveState {
                 case .saving:
-                    ProgressView().controlSize(.small).tint(Theme.inkText)
-                    Text("Adding…")
+                    LoadingSpinner()
+                    Text("Adding...")
                 case .saved:
                     Image(systemName: "checkmark.circle.fill")
                     Text("Added to Anki")
                 default:
-                    Image(systemName: "plus.rectangle.on.rectangle")
                     Text("Add to Anki")
                     Text("⌘↩")
-                        .font(.system(size: 11, weight: .medium))
-                        .opacity(0.6)
                 }
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
         }
-        .buttonStyle(PrimaryButtonStyle(disabled: addDisabled))
+        .buttonStyle(FooterButtonStyle(muted: addButtonMuted))
         .keyboardShortcut(.return, modifiers: .command)
         .disabled(addDisabled)
         .help(viewModel.isLoadingDefinition ? "Waiting for the definition…" : "Add to Anki")
+    }
+
+    private var addButtonMuted: Bool {
+        viewModel.saveState == .saving || viewModel.isLoadingDefinition || editing != nil
     }
 
     private var addDisabled: Bool {
@@ -483,55 +1013,106 @@ struct PopupView: View {
     }
 }
 
-/// A compact, native-feeling dropdown for the card: a labelled glass control
-/// that opens a standard menu. Avoids the boxed NSPopUpButton look that felt
-/// out of place in dark mode.
-private struct GlassDropdown: View {
-    let title: String
-    let selection: String
-    let options: [(value: String, label: String)]
-    let onSelect: (String) -> Void
+/// Bright blue call-to-action in the popup footer; `muted` renders the neutral
+/// grey variant used while editing / loading / saving.
+private struct FooterButtonStyle: ButtonStyle {
+    var muted: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(PopupTheme.ctaText)
+            .padding(.horizontal, 14)
+            .frame(height: PopupMetrics.ctaHeight)
+            .background {
+                RoundedRectangle(cornerRadius: PopupMetrics.ctaRadius, style: .continuous)
+                    .fill(muted ? PopupTheme.mutedButton : PopupTheme.cta)
+            }
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Small ring spinner used in the footer buttons.
+private struct LoadingSpinner: View {
+    @State private var spinning = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.secondaryText)
-                .tracking(0.4)
-
-            Menu {
-                ForEach(options, id: \.value) { option in
-                    Button {
-                        onSelect(option.value)
-                    } label: {
-                        if option.value == selection {
-                            Label(option.label, systemImage: "checkmark")
-                        } else {
-                            Text(option.label)
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 7) {
-                    Text(selection)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Theme.primaryText)
-                        .lineLimit(1)
-                    Spacer(minLength: 2)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .glassChip(radius: 11)
-                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
+        ZStack {
+            Circle()
+                .strokeBorder(PopupTheme.spinnerTrack, lineWidth: 1.5)
+            Circle()
+                .trim(from: 0, to: 0.24)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .rotationEffect(.degrees(spinning ? 360 + 110 : 110))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(width: 12, height: 12)
+        .onAppear {
+            withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) {
+                spinning = true
+            }
+        }
+    }
+}
+
+/// Outline picture glyph (frame + two mountains) for the empty image dropzone.
+private struct PictureIcon: View {
+    var color: Color
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 1.25, style: .continuous)
+                .strokeBorder(color, lineWidth: 2)
+            MountainsShape()
+                .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 18, height: 16)
+    }
+}
+
+private struct MountainsShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 18
+        let sy = rect.height / 16
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
+        }
+        var path = Path()
+        path.move(to: pt(2.1, 11.15))
+        path.addLine(to: pt(6.25, 7.0))
+        path.addLine(to: pt(11.6, 12.9))
+        path.move(to: pt(11.3, 12.4))
+        path.addLine(to: pt(12.9, 9.9))
+        path.addLine(to: pt(16.2, 11.8))
+        return path
+    }
+}
+
+/// Synonym chip in the synonyms editor.
+private struct SynonymChip: View {
+    let text: String
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Text(text)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(PopupTheme.primaryText)
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(PopupTheme.editChipX)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(text)")
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 6.5)
+        .frame(height: 23)
+        .background(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(PopupTheme.editChip)
+        )
     }
 }
 
@@ -563,9 +1144,9 @@ struct PronunciationButton: View {
                         .controlSize(.small)
                         .scaleEffect(0.85)
                 } else {
-                    Image(systemName: "speaker.wave.2.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.accent)
+                    Image(systemName: "speaker.wave.1")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(PopupTheme.secondaryText)
                         .symbolEffect(.bounce, value: isPlaying)
                 }
             }
@@ -599,8 +1180,7 @@ private struct ImageShimmer: View {
     @State private var phase: CGFloat = -1
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(Theme.field)
+        PopupTheme.skeletonPhoto
             .overlay {
                 LinearGradient(
                     colors: [
@@ -614,12 +1194,7 @@ private struct ImageShimmer: View {
                 .offset(x: phase * 180)
                 .blendMode(.plusLighter)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.glassStroke.opacity(0.7), lineWidth: 0.8)
-            )
-            .frame(height: 120)
+            .frame(height: PopupMetrics.imageHeight)
             .frame(maxWidth: .infinity)
             .onAppear {
                 withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: false)) {
@@ -663,14 +1238,9 @@ private struct MorphingCardImage: View {
         Image(nsImage: image)
             .resizable()
             .aspectRatio(contentMode: .fill)
-            .frame(height: 120)
+            .frame(height: PopupMetrics.imageHeight)
             .frame(maxWidth: .infinity)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.glassStroke.opacity(0.7), lineWidth: 0.8)
-            )
     }
 
     private func load(_ url: URL) async {
@@ -699,115 +1269,5 @@ private struct MorphingCardImage: View {
         try? await Task.sleep(nanoseconds: 360_000_000)
         guard !Task.isCancelled else { return }
         previous = nil
-    }
-}
-
-/// A self-editing AppKit text view. Unlike `TextField`/`NSTextField`, this does
-/// not ask the panel for a shared field editor, which crashes on macOS 27.
-private struct InlineCardField: NSViewRepresentable {
-    @Binding var text: String
-    var font: NSFont
-    var color: NSColor
-    var multiline: Bool
-    var onCommit: () -> Void
-    var onCancel: () -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        guard let editor = scroll.documentView as? NSTextView else {
-            return scroll
-        }
-        editor.delegate = context.coordinator
-        editor.string = text
-        editor.font = font
-        editor.textColor = color
-        editor.insertionPointColor = color
-        editor.typingAttributes = [
-            .font: font,
-            .foregroundColor: color
-        ]
-        editor.isRichText = false
-        editor.importsGraphics = false
-        editor.drawsBackground = false
-        editor.isEditable = true
-        editor.isSelectable = true
-        editor.allowsUndo = true
-        editor.textContainerInset = NSSize(width: 0, height: 6)
-        editor.textContainer?.lineFragmentPadding = 0
-        editor.isHorizontallyResizable = false
-        editor.isVerticallyResizable = true
-        editor.textContainer?.widthTracksTextView = true
-        editor.textContainer?.lineBreakMode = .byWordWrapping
-
-        scroll.borderType = .noBorder
-        scroll.drawsBackground = false
-        scroll.hasHorizontalScroller = false
-        scroll.hasVerticalScroller = multiline
-        scroll.autohidesScrollers = true
-        scroll.documentView = editor
-        return scroll
-    }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.parent = self
-        guard let editor = scroll.documentView as? NSTextView else { return }
-        editor.font = font
-        editor.textColor = color
-        editor.insertionPointColor = color
-        editor.typingAttributes = [
-            .font: font,
-            .foregroundColor: color
-        ]
-        if editor.string != text, editor.window?.firstResponder !== editor {
-            editor.string = text
-        }
-        guard !context.coordinator.didFocus else { return }
-        context.coordinator.didFocus = true
-        DispatchQueue.main.async {
-            guard let window = editor.window else { return }
-            if !window.isKeyWindow {
-                (window as? PopupPanel)?.allowsKey = true
-                window.makeKey()
-            }
-            window.makeFirstResponder(editor)
-            editor.selectedRange = NSRange(location: editor.string.utf16.count, length: 0)
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 220,
-               height: proposal.height ?? (NSLayoutManager().defaultLineHeight(for: font) + 12))
-    }
-
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: InlineCardField
-        var didFocus = false
-
-        init(_ parent: InlineCardField) {
-            self.parent = parent
-        }
-
-        func textDidChange(_ notification: Notification) {
-            guard let editor = notification.object as? NSTextView else { return }
-            if editor.string != parent.text {
-                parent.text = editor.string
-            }
-        }
-
-        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
-                DispatchQueue.main.async { self.parent.onCancel() }
-                return true
-            }
-            if commandSelector == #selector(NSResponder.insertNewline(_:)), !textView.hasMarkedText() {
-                DispatchQueue.main.async { self.parent.onCommit() }
-                return true
-            }
-            return false
-        }
     }
 }

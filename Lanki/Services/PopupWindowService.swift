@@ -27,6 +27,9 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
     /// True while `performWindowDrag` is tracking. That gesture ends with a
     /// mouse-up that must not count as a click outside the card.
     private var windowDragActive = false
+    /// Depth of modal interactions (file chooser, etc.) that temporarily own
+    /// the mouse and keyboard; outside clicks and Escape are ignored meanwhile.
+    private var modalInteractions = 0
 
     private override init() { super.init() }
 
@@ -45,7 +48,7 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
         closeEveryPopup()
 
         let panel = PopupPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 200),
+            contentRect: NSRect(x: 0, y: 0, width: PopupTheme.width, height: PopupTheme.height),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -104,8 +107,9 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
         panel.applyAppearance(appearance)
 
         hosting.layoutSubtreeIfNeeded()
-        let fitting = hosting.fittingSize
-        let size = NSSize(width: 360, height: max(160, fitting.height))
+        // The popup keeps one fixed size across all states; taller content
+        // scrolls inside the card instead of resizing the window.
+        let size = NSSize(width: PopupTheme.width, height: PopupTheme.height)
 
         if let point {
             panel.setContentSize(size)
@@ -207,6 +211,18 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
         if targeted { dropVisited = true }
     }
 
+    func beginModalInteraction() {
+        modalInteractions += 1
+        outsidePress = false
+        dropVisited = false
+    }
+
+    func endModalInteraction() {
+        modalInteractions = max(0, modalInteractions - 1)
+        outsidePress = false
+        dropVisited = false
+    }
+
     func beginWindowDrag() {
         windowDragActive = true
         outsidePress = false
@@ -269,6 +285,7 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
     }
 
     private func armOutsidePress() {
+        guard modalInteractions == 0 else { return }
         // A window-server drag may not deliver mouse-up. The next press ends it.
         if windowDragActive { endWindowDrag() }
         outsidePress = true
@@ -276,6 +293,7 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
     }
 
     private func handleMouseUp() {
+        guard modalInteractions == 0 else { return }
         if windowDragActive {
             endWindowDrag()
             return
@@ -291,6 +309,7 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
     }
 
     private func handleEscape() {
+        guard modalInteractions == 0 else { return }
         if endTranslationEditing() { return }
         dismiss()
     }
