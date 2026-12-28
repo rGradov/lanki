@@ -3,21 +3,18 @@
     <channel>
         <title>Lanki</title>
         <item>
-            <title>2.1.0</title>
-            <pubDate>Mon, 28 Dec 2026 15:59:02 +0300</pubDate>
-            <sparkle:version>30</sparkle:version>
-            <sparkle:shortVersionString>2.1.0</sparkle:shortVersionString>
+            <title>2.1.1</title>
+            <pubDate>Mon, 28 Dec 2026 16:22:19 +0300</pubDate>
+            <sparkle:version>31</sparkle:version>
+            <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <description><![CDATA[<ul>
-  <li><strong>Новый дизайн попапа.</strong> Карточка слова перерисована под новый макет: разделители секций, курсивный Example, тёмный футер с колодой и синей кнопкой Add to Anki.</li>
-  <li><strong>Все состояния:</strong> скелетон-загрузка, «Couldn’t load this word» с кнопкой Try again, «No selection» с чипом шортката, статус «Anki is closed» с кнопкой Open Anki &amp; add.</li>
-  <li><strong>Редактирование полей:</strong> Definition, Example и Synonyms (чипы) редактируются в отдельных блоках с подсказками, Cancel и Done.</li>
-  <li><strong>Лимиты:</strong> до 5 синонимов и до 3 строк в Definition, только первые 5 слов длинного выделения идут в перевод.</li>
-  <li><strong>Фиксированное окно</strong> 380×626: размер попапа больше не прыгает, длинный контент скроллится; блок фото всегда 344×136.</li>
-  <li><strong>Картинка:</strong> пустой слот — «Drop an image or click to choose» (можно выбрать файл), фото можно удалить крестиком.</li>
+  <li><strong>Окно больше не скроллится.</strong> Попап всегда одной высоты 626 pt, контент целиком помещается внутри карточки.</li>
+  <li><strong>«No selection» снова компактный.</strong> Подсказка без выделения — единственное исключение: маленькое окно по размеру текста.</li>
+  <li><strong>Редактирование без обрезки.</strong> Пока открыт редактор Definition, Example, Synonyms или перевода, блок фото скрывается — редактор и футер помещаются в окно целиком.</li>
 </ul>
 ]]></description>
-            <enclosure url="https://github.com/rGradov/lanki/releases/download/v2.1.0/Lankiv2.1.0.dmg" length="26200407" type="application/octet-stream" sparkle:edSignature="3v6apbldnxofNZwuX3OTXLU7wznFlWGimLE8FUZ/WWh5dPRtSikhPJGlYiQaVZRc6au2Vd5O4EVo7plW5NCZBQ=="/>
+            <enclosure url="https://github.com/rGradov/lanki/releases/download/v2.1.1/Lankiv2.1.1.dmg" length="26200182" type="application/octet-stream" sparkle:edSignature="cSd07fVd6rRHYDr/GXcVYrkPQG2N+DA/xGIxj+PygHZtLP4wkKSUX8z6uK/LfNmvDr1flwlwFumRLysZNHV/Dw=="/>
         </item>
     </channel>
 </rss>
