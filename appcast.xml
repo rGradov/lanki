@@ -3,18 +3,21 @@
     <channel>
         <title>Lanki</title>
         <item>
-            <title>2.0.0</title>
-            <pubDate>Sun, 15 Nov 2026 14:18:31 +0300</pubDate>
-            <sparkle:version>29</sparkle:version>
-            <sparkle:shortVersionString>2.0.0</sparkle:shortVersionString>
+            <title>2.1.0</title>
+            <pubDate>Mon, 28 Dec 2026 15:59:02 +0300</pubDate>
+            <sparkle:version>30</sparkle:version>
+            <sparkle:shortVersionString>2.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <description><![CDATA[<ul>
-  <li><strong>Automatic updates are live.</strong> Lanki checks for new versions once a day and installs them in place — no more downloading the app by hand.</li>
-  <li>Select text anywhere, press ⌘⇧A, and get pronunciation, translation, definition and examples — plus one-click Add to Anki.</li>
-  <li>Install via Homebrew: <code>brew tap rGradov/lanki &amp;&amp; brew install --cask lanki</code>.</li>
+  <li><strong>Новый дизайн попапа.</strong> Карточка слова перерисована под новый макет: разделители секций, курсивный Example, тёмный футер с колодой и синей кнопкой Add to Anki.</li>
+  <li><strong>Все состояния:</strong> скелетон-загрузка, «Couldn’t load this word» с кнопкой Try again, «No selection» с чипом шортката, статус «Anki is closed» с кнопкой Open Anki &amp; add.</li>
+  <li><strong>Редактирование полей:</strong> Definition, Example и Synonyms (чипы) редактируются в отдельных блоках с подсказками, Cancel и Done.</li>
+  <li><strong>Лимиты:</strong> до 5 синонимов и до 3 строк в Definition, только первые 5 слов длинного выделения идут в перевод.</li>
+  <li><strong>Фиксированное окно</strong> 380×626: размер попапа больше не прыгает, длинный контент скроллится; блок фото всегда 344×136.</li>
+  <li><strong>Картинка:</strong> пустой слот — «Drop an image or click to choose» (можно выбрать файл), фото можно удалить крестиком.</li>
 </ul>
 ]]></description>
-            <enclosure url="https://github.com/rGradov/lanki/releases/download/v2.0.0/Lankiv2.0.0.dmg" length="26056253" type="application/octet-stream" sparkle:edSignature="5/gJ9q6Z/5Qv9QeXH8HcfjP5yTRRiGVx7+o9W0ML93qh3TY5XOhnumJzSEqfyQB9iFF4rc8uZ6ABxAEbDN/XAA=="/>
+            <enclosure url="https://github.com/rGradov/lanki/releases/download/v2.1.0/Lankiv2.1.0.dmg" length="26200407" type="application/octet-stream" sparkle:edSignature="3v6apbldnxofNZwuX3OTXLU7wznFlWGimLE8FUZ/WWh5dPRtSikhPJGlYiQaVZRc6au2Vd5O4EVo7plW5NCZBQ=="/>
         </item>
     </channel>
 </rss>
