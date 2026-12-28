@@ -79,17 +79,16 @@ struct PopupView: View {
             switch viewModel.loadState {
             case .loading:
                 loadingContent
-                Spacer(minLength: 0)
                 loadingFooter
             case .failed:
                 failedContent
             case .loaded:
                 loadedContent
-                Spacer(minLength: 0)
                 footer
             }
         }
-        .frame(width: PopupTheme.width, height: isFailed ? nil : PopupTheme.height, alignment: .top)
+        .frame(width: PopupTheme.width, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
         .popupGlassCard()
         .focusEffectDisabled()
         .background {
@@ -98,12 +97,9 @@ struct PopupView: View {
             }
         }
         .onPreferenceChange(CardHeightKey.self) { height in
-            // Only the failed card is sized to its content; it is measured here.
-            guard isFailed, height > 0 else { return }
-            PopupWindowService.shared.setCardHeight(height)
-        }
-        .onReceive(viewModel.$loadState) { _ in
-            if !isFailed { PopupWindowService.shared.setCardHeight(PopupTheme.height) }
+            // The card is as tall as its content, never taller than the maximum.
+            guard height > 0 else { return }
+            PopupWindowService.shared.setCardHeight(min(height, PopupTheme.height))
         }
         .task { await viewModel.load() }
         .onExitCommand {
@@ -122,11 +118,6 @@ struct PopupView: View {
         .onDisappear {
             PopupWindowService.shared.setTranslationEditing(false)
         }
-    }
-
-    private var isFailed: Bool {
-        if case .failed = viewModel.loadState { return true }
-        return false
     }
 
     // MARK: - Header

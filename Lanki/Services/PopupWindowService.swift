@@ -78,8 +78,7 @@ final class PopupWindowService: NSObject, NSWindowDelegate {
         closeEveryPopup()
     }
 
-    /// Resizes the card keeping its top edge. The failed-lookup card reports
-    /// its content height; every other state uses the fixed card height.
+    /// Resizes the card to its content height, keeping the top edge in place.
     func setCardHeight(_ height: CGFloat) {
         guard let panel = window else { return }
         let target = ceil(height)
