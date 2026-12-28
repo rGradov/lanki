@@ -3,16 +3,17 @@
     <channel>
         <title>Lanki</title>
         <item>
-            <title>2.1.2</title>
-            <pubDate>Mon, 28 Dec 2026 16:49:45 +0300</pubDate>
-            <sparkle:version>32</sparkle:version>
-            <sparkle:shortVersionString>2.1.2</sparkle:shortVersionString>
+            <title>2.1.3</title>
+            <pubDate>Mon, 28 Dec 2026 17:13:44 +0300</pubDate>
+            <sparkle:version>33</sparkle:version>
+            <sparkle:shortVersionString>2.1.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <description><![CDATA[<ul>
-  <li><strong>Исправлен краш при закрытии окна «Create New Word…».</strong> Окно редактора больше не освобождается дважды — приложение не падает после закрытия.</li>
+  <li><strong>Сообщение «Couldn’t load this word»</strong> теперь компактное — по высоте содержимого, как в макете, а не на всё окно.</li>
+  <li>Обычная карточка, загрузка и «No selection» без изменений (380×626 и компактный «No selection»).</li>
 </ul>
 ]]></description>
-            <enclosure url="https://github.com/rGradov/lanki/releases/download/v2.1.2/Lankiv2.1.2.dmg" length="26200166" type="application/octet-stream" sparkle:edSignature="RisAI208NziCWDl0P3VAaACjUUvvl65VlXSELEQEGGrGd0XJg8u+cMEHQd8tKQNlZikLGhpWjt4+J1Y1dBNWAw=="/>
+            <enclosure url="https://github.com/rGradov/lanki/releases/download/v2.1.3/Lankiv2.1.3.dmg" length="26213171" type="application/octet-stream" sparkle:edSignature="JCkmzDA2a3+2l7HrXIweoTP+iU8rbTHDfsUTaP63ToFVr6j9mJy/MUpm5hJl3GSwp79HoO/cFblPH32z3UNfCg=="/>
         </item>
     </channel>
 </rss>
